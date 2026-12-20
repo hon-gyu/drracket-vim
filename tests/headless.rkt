@@ -24,17 +24,23 @@
          (send buf delete! (sub1 p) p) (set-vim-cursor! v (sub1 p))]))
 
 ;; -> (list text cursor-position mode)
-(define (run text cursor keys #:keywords [keywords 'plain] #:before [before ""])
+(define (run text cursor keys #:keywords [keywords 'plain] #:before [before ""]
+             #:system-clipboard? [system-clipboard? #f] #:clipboard [clipboard ""] #:shift-tabs? [shift-tabs? #f]
+             #:commands [commands void])
   (define v #f)
   (define buf
     (new string-buffer% [contents text]
          [on-insert (λ (p n) (note-insert! v p n))]
          [on-delete (λ (p n) (note-delete! v p n))]))
   (set! v (make-vim buf #:keywords keywords))
+  (set-vim-system-clipboard?! v system-clipboard?)
+  (send buf set-clipboard! clipboard)
+  (set-vim-shift-tabs?! v shift-tabs?)
   (define (feed-all! keys)
     (for ([k (string->keys keys)])
       (when (eq? 'pass (feed! v k)) (type! v buf k))))
   (feed-all! before)
   (set-vim-cursor! v (clamp buf cursor))
   (feed-all! keys)
+  (commands (reverse (get-field commands buf)))
   (list (get-field contents buf) (vim-cursor v) (vim-mode v)))

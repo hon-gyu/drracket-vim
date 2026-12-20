@@ -8,6 +8,8 @@
 (preferences:low-level-get-preference (λ (_name [default (λ () #f)]) (default)))
 (preferences:low-level-put-preferences void)
 
+(preferences:set clipboard-preference #f) ; leave the real clipboard alone
+
 (define vim-text% (vim-mixin racket:text%))
 
 (define (key->event k)

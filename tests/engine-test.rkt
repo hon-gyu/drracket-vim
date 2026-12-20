@@ -68,3 +68,27 @@
   (check-vim "" 0 "xdwp.u" "" 0)
   (check-vim "abc" 0 "dfz" "abc" 0)
   (check-vim "abc" 0 "dsqx" "bc" 0))
+
+(test-case "with the system clipboard, plain y, d and p use it"
+  (define (with clipboard text keys)
+    (car (run text 0 keys #:system-clipboard? #t #:clipboard clipboard)))
+  (check-equal? (with "X" "ab" "p") "aXb")
+  (check-equal? (with "X\n" "ab" "p") "ab\nX")
+  (check-equal? (with "X" "a b" "yiwwviwp") "a a")
+  (check-equal? (with "X" "a b" "\"_dwp") "bX")
+  (check-equal? (with "X" "a b" "\"qyiw$p") "a bX") ; a named register leaves the clipboard alone
+  (check-equal? (with "X" "a\nb" "yyp") "a\na\nb")
+  (check-equal? (with "X" "a\nb" "v$yP") "a\na\nb")
+  (check-equal? (car (run "ab" 0 "p" #:clipboard "X")) "ab"))
+
+(test-case "windows and tabs"
+  (define (commands keys shift-tabs?)
+    (define got #f)
+    (run "a\nb" 0 keys #:shift-tabs? shift-tabs? #:commands (λ (cs) (set! got cs)))
+    got)
+  (check-equal? (commands "<C-h><C-j><C-k><C-l>" #f)
+                '(window-left window-down window-up window-right))
+  (check-equal? (commands "<C-w>j<C-w><C-w>gtgT" #f) '(window-down window-next next-tab previous-tab))
+  (check-equal? (commands "HL" #f) '())
+  (check-equal? (commands "HL" #t) '(previous-tab next-tab))
+  (check-equal? (commands "dLvH<esc>" #t) '()))

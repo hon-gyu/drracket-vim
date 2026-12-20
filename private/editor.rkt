@@ -2,20 +2,28 @@
 ;; The engine in a DrRacket editor: keys in, cursor and selection out.
 (require racket/class racket/gui/base framework
          "buffer.rkt" "engine.rkt" "motion.rkt")
-(provide vim-mixin vim-text<%> vim-status<%> enabled-preference event->key)
+(provide vim-mixin vim-text<%> vim-status<%> enabled-preference clipboard-preference shift-tabs-preference
+         event->key)
 
 (define enabled-preference 'drracket-vim:enabled?)
 (preferences:set-default enabled-preference #t boolean?)
 
+(define clipboard-preference 'drracket-vim:system-clipboard?)
+(preferences:set-default clipboard-preference #f boolean?)
+
+(define shift-tabs-preference 'drracket-vim:shift-tabs?)
+(preferences:set-default shift-tabs-preference #f boolean?)
+
 ;; a frame that can show the mode
-(define vim-status<%> (interface () set-vim-status))
+(define vim-status<%> (interface () set-vim-status vim-move-focus))
 (define vim-text<%>
   (interface () vim-enabled? vim-reset vim-current-mode vim-submit-position vim-insert-position
+                vim-language-text vim-editable-start
                 vim-command))
 
 ;; ---- keys ----
 
-(define control-keys '(C-d C-u C-f C-b C-e C-y C-r C-n C-p C-j C-c |C-[|))
+(define control-keys '(C-d C-u C-f C-b C-e C-y C-r C-n C-p C-h C-j C-k C-l C-w C-c |C-[|))
 (define insert-control-keys '(C-r C-w C-u C-c |C-[|))
 (define named-keys
   '(left right up down home end prior next escape enter backspace delete))
@@ -101,11 +109,17 @@
              (and (< -1 p (last-position)) (get-character p)))
            (define/public (text s e) (get-text s e))
            (define/public (insert! p str) (insert str p))
-           (define/public (delete! s e) (delete s e))
-           (define/public (bol p) (paragraph-start-position (position-paragraph p)))
+           (define/public (delete! s e)
+             (define from (vim-editable-start))
+             (delete (if (< s from e) from s) e))
+           (define/public (bol p)
+             (define s (paragraph-start-position (position-paragraph p)))
+             (if (<= s (vim-editable-start) p) (vim-editable-start) s))
            (define/public (eol p) (paragraph-end-position (position-paragraph p)))
            (define/public (line-of p) (position-paragraph p))
-           (define/public (line-start n) (paragraph-start-position n))
+           (define/public (line-start n)
+             (define s (paragraph-start-position n))
+             (if (<= s (vim-editable-start) (paragraph-end-position n)) (vim-editable-start) s))
            (define/public (last-line) (last-paragraph))
            ;; by the colorer, which knows strings, comments and character literals
            (define/public (match-paren p)
@@ -143,6 +157,10 @@
     ;; returns, and only text after the prompt can change
     (define/public (vim-submit-position p) #f)
     (define/public (vim-insert-position p) p)
+    ;; text before this cannot change, and the line it is in starts there: after the prompt
+    (define/public (vim-editable-start) 0)
+    ;; the editor whose #lang line counts
+    (define/public (vim-language-text) this)
     (define/public (vim-reset)
       (reset-vim! vim)
       (hide-caret (vim-enabled?))
@@ -170,8 +188,12 @@
         [else
          (when (visual? vim) (reset-vim! vim))
          (set-vim-cursor! vim (clamp buffer s))])
+      (set-vim-system-clipboard?! vim (preferences:get clipboard-preference))
+      (set-vim-shift-tabs?! vim (preferences:get shift-tabs-preference))
+      (define source (vim-language-text))
       (set-vim-keywords! vim
-        (if (regexp-match? #px"^\\s*#lang\\s+(rhombus|shrubbery)" (get-text 0 (min 200 (last-position))))
+        (if (regexp-match? #px"^\\s*#lang\\s+(rhombus|shrubbery)"
+                           (send source get-text 0 (min 200 (send source last-position))))
             'plain
             'lisp)))
 
@@ -305,7 +327,7 @@
       (define f (frame))
       (define (ask method . args) ; not every frame has tabs
         (cond [(and f (object-method-arity-includes? f method (length args)))
-               (dynamic-send f method) #f]
+               (apply dynamic-send f method args) #f]
               [else "Not available here"]))
       (define (close)
         (if (and f (object-method-arity-includes? f 'get-tab-count 0)
@@ -315,6 +337,8 @@
       (case c
         [(next-tab) (ask 'next-tab)]
         [(previous-tab) (ask 'prev-tab)]
+        [(window-left window-down window-up window-right window-next)
+         (ask 'vim-move-focus (get-canvas) c)]
         [(definition)
          (send (get-keymap) call-function "Jump to Binding Occurrence" this
                (new key-event%) #t)
@@ -322,6 +346,9 @@
         [("w" "write") (ask 'save)]
         [("q" "quit") (close)]
         [("wq" "x") (or (ask 'save) (close))]
+        [("set clipboard=unnamed" "set clipboard=unnamedplus")
+         (preferences:set clipboard-preference #t) #f]
+        [("set clipboard=") (preferences:set clipboard-preference #f) #f]
         [("noh" "nohlsearch") #f]
         [else (format "Not a command: ~a" c)]))
 

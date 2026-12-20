@@ -9,7 +9,7 @@
 (require racket/class racket/list racket/match racket/string
          "buffer.rkt" "motion.rkt" "parse.rkt" "search.rkt")
 (provide make-vim vim? feed! note-insert! note-delete! reset-vim!
-         vim-mode vim-cursor vim-anchor set-vim-cursor! set-vim-keywords!
+         vim-mode vim-cursor vim-anchor set-vim-cursor! set-vim-keywords! set-vim-system-clipboard?! set-vim-shift-tabs?!
          start-visual! visual? selection status pending-keys?)
 
 (struct vim
@@ -30,7 +30,10 @@
    [replay #:mutable]         ; the change being repeated
    [last-visual #:mutable]    ; for gv : (list mode anchor cursor)
    [group? #:mutable]         ; is an undo step open
-   [message #:mutable]))
+   [message #:mutable]
+   [system-clipboard? #:mutable] ; do y, d and p without a register use the clipboard
+   [shift-tabs? #:mutable]    ; do H and L switch tabs
+   [copied #:mutable]))       ; the reg last put on the clipboard, to know its type again
 
 (struct reg (type text)) ; type : 'char 'line
 ;; The text typed since insert mode began lies from start to end. erased counts
@@ -43,7 +46,7 @@
 
 (define (make-vim buf #:keywords [keywords 'plain])
   (vim buf keywords 'normal 0 #f #f '() #f (make-hasheqv) (make-hasheqv)
-       #f #f #f #f #f #f #f ""))
+       #f #f #f #f #f #f #f "" #f #f #f))
 
 (define (visual? v) (and (memq (vim-mode v) '(visual visual-line)) #t))
 
@@ -104,9 +107,19 @@
 
 ;; ---- registers ----
 
+;; "+ and "*, and no register at all when that is the setting
+(define (clipboard-name? v name)
+  (or (memv name '(#\+ #\*))
+      (and (vim-system-clipboard? v) (memv name '(#f #\")))))
+(define (clipboard-string r)
+  (if (eq? (reg-type r) 'line) (string-append (reg-text r) "\n") (reg-text r)))
+
 (define (get-register v name)
-  (case (or name #\")
-    [(#\+ #\*) (reg-of-string (send (vim-buf v) clipboard))]
+  (cond
+    [(clipboard-name? v name)
+     (define str (send (vim-buf v) clipboard))
+     (define ours (vim-copied v))
+     (if (and ours (string=? str (clipboard-string ours))) ours (reg-of-string str))]
     [else (hash-ref (vim-registers v) (char-downcase (or name #\")) #f)]))
 (define (reg-of-string s)
   (if (string-suffix? s "\n") (reg 'line (substring s 0 (sub1 (string-length s)))) (reg 'char s)))
@@ -122,10 +135,11 @@
       [else (reg type str)]))
   (unless (eqv? name #\_)
     (hash-set! registers #\" value)
+    (when (clipboard-name? v name)
+      (set-vim-copied! v value)
+      (send (vim-buf v) set-clipboard! (clipboard-string value)))
     (case name
-      [(#\+ #\*)
-       (send (vim-buf v) set-clipboard! (if (eq? type 'line) (string-append str "\n") str))]
-      [(#f #\") (void)]
+      [(#f #\" #\+ #\*) (void)]
       [else (hash-set! registers (char-downcase name) value)])))
 
 (define (store-yank! v name type str)
@@ -815,7 +829,11 @@
     (remember! v c x))
   (define selecting? (or (visual? v) extent))
   (case what
-    [(motion) (run-motion! v arg count)]
+    [(motion)
+     (define tab
+       (and (vim-shift-tabs? v) (not count) (not (visual? v))
+            (case (mot-name arg) [(screen-top) 'previous-tab] [(screen-bottom) 'next-tab] [else #f])))
+     (if tab (tell! v tab) (run-motion! v arg count))]
     [(operator) (run-operator! v c)]
     [(insert) (enter-insert! v c p #:count n)]
     [(append) (enter-insert! v c (min (eol v p) (add1 p)) #:count n)]
@@ -885,7 +903,8 @@
     [(mark) (hash-set! (vim-marks v) (if (eqv? arg #\`) #\' arg) p)]
     [(half-down half-up page-down page-up line-down line-up scroll-top scroll-center scroll-bottom)
      (set-vim-cursor! v (clamp buf (send buf scroll! what count p)))]
-    [(next-tab previous-tab definition) (tell! v what)]
+    [(next-tab previous-tab definition
+      window-left window-down window-up window-right window-next) (tell! v what)]
     [(ex)
      (cond [(string->number arg)
             => (λ (l) (when (exact-nonnegative-integer? l)

@@ -18,7 +18,7 @@
 
 (define motions
   (hasheqv #\h 'left 'left 'left 'backspace 'back #\l 'right 'right 'right #\space 'forth
-           #\j 'down 'down 'down 'C-n 'down 'C-j 'down #\k 'up 'up 'up 'C-p 'up
+           #\j 'down 'down 'down 'C-n 'down #\k 'up 'up 'up 'C-p 'up
            #\0 'line-start 'home 'line-start #\^ 'first-nonblank #\$ 'line-end 'end 'line-end
            #\_ 'line-down-nonblank #\+ 'next-line 'enter 'next-line #\- 'previous-line
            #\| 'column #\w 'word #\W 'WORD #\b 'word-back #\B 'WORD-back
@@ -35,7 +35,13 @@
            #\o 'open-below #\O 'open-above #\p 'put #\P 'put-before #\J 'join
            #\u 'undo 'C-r 'redo #\. 'repeat #\~ 'toggle-char #\v 'visual #\V 'visual-line
            'C-d 'half-down 'C-u 'half-up 'C-f 'page-down 'next 'page-down
-           'C-b 'page-up 'prior 'page-up 'C-e 'line-down 'C-y 'line-up))
+           'C-b 'page-up 'prior 'page-up 'C-e 'line-down 'C-y 'line-up
+           'C-h 'window-left 'C-j 'window-down 'C-k 'window-up 'C-l 'window-right))
+;; after Ctrl-w
+(define windows
+  (hasheqv #\h 'window-left #\j 'window-down #\k 'window-up #\l 'window-right #\w 'window-next
+           'C-h 'window-left 'C-j 'window-down 'C-k 'window-up 'C-l 'window-right 'C-w 'window-next
+           'left 'window-left 'down 'window-down 'up 'window-up 'right 'window-right))
 (define g-simple
   (hasheqv #\J 'join-bare #\v 'reselect #\i 'insert-last #\t 'next-tab #\T 'previous-tab
            #\d 'definition))
@@ -140,6 +146,7 @@
        (case k
          [(#\r) (is 'replace (char!))]
          [(#\m) (is 'mark (char!))]
+         [(C-w) (define name (hash-ref windows (next!) #f)) (and name (is name))]
          [(#\:) (is 'ex (line!))]
          [(#\Z) (case (next!) [(#\Z) (is 'ex "x")] [else #f])]
          [(#\z) (define name (hash-ref z-simple (next!) #f)) (and name (is name))]

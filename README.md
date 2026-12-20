@@ -11,6 +11,17 @@ raco pkg install --link ./drracket-vim # from the folder that contains it
 
 Restart DrRacket. `Edit > Vim Keys` switches it off and on.
 
+## Settings
+
+In the **Vim** tab of DrRacket's Preferences:
+
+- **Use Vim keys**
+- **Switch tabs with Shift-H and Shift-L**: off by default, as Vim moves to the top and
+  bottom of the screen with them.
+- **Copy and paste (y, d, p) with the system clipboard**: off by default, as in Vim, where
+  `"+y` and `"+p` use it. When on, `"_d` deletes without touching the clipboard. `:set clipboard=unnamed` and
+  `:set clipboard=` change the same setting.
+
 ## What works
 
 - **Modes**: normal, insert, visual (`v`), visual line (`V`)
@@ -24,6 +35,8 @@ Restart DrRacket. `Edit > Vim Keys` switches it off and on.
 - **Surround**: `ysiw)`, `yss)`, `cs"'`, `ds(`, and `S)` in visual mode. An opening paren adds spaces inside.
 - **Comments**: `gcc`, `gc` with a motion or selection; `;;` in Racket, `//` in Rhombus
 - **DrRacket**: `gd` jumps to the definition, `gt` `gT` switch tabs, Enter in the REPL runs the expression
+- **Windows**: `Ctrl-h j k l` (or `Ctrl-w` and `h j k l w`) move between the definitions and
+  the REPL; `Ctrl-j` opens a hidden REPL
 - **Commands**: `:w :q :wq :x :noh :42 :$`
 - **Insert mode**: `Ctrl-w`, `Ctrl-u`, `Ctrl-r` and a register
 
