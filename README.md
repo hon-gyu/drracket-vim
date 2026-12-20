@@ -2,6 +2,9 @@
 
 Vim keys for DrRacket, in the definitions and in the REPL. Works with Racket and Rhombus.
 
+> [!WARNING]
+> Slop
+
 ## Install
 
 ```sh
